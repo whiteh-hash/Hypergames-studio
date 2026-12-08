@@ -1,0 +1,110 @@
+name: Extract project archive
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "hypergames-studio (1).zip"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: extract-project-archive
+  cancel-in-progress: false
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Extract ZIP safely into repository root
+        shell: bash
+        run: |
+          python3 <<'PY'
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+          import os, shutil
+
+          archive = Path("hypergames-studio (1).zip")
+          if not archive.is_file():
+              raise SystemExit(f"Archive not found: {archive}")
+
+          excluded_dirs = {
+              ".git", ".godot", "__macosx", "node_modules",
+              ".venv", "venv", "__pycache__", ".pytest_cache",
+              ".mypy_cache", ".next", "dist", "build", "coverage"
+          }
+          excluded_files = {".env", ".env.local", ".env.production"}
+          max_total = 1024 * 1024 * 1024
+          max_files = 20000
+
+          with ZipFile(archive) as zf:
+              infos = [i for i in zf.infolist() if not i.is_dir()]
+              if not infos:
+                  raise SystemExit("The ZIP contains no files.")
+              if len(infos) > max_files:
+                  raise SystemExit(f"Archive has too many files: {len(infos)}")
+              total = sum(i.file_size for i in infos)
+              if total > max_total:
+                  raise SystemExit(f"Uncompressed archive is too large: {total} bytes")
+
+              # If every file is under one common top-level directory, remove that wrapper.
+              parts = [PurePosixPath(i.filename).parts for i in infos]
+              common_root = None
+              if all(len(p) > 1 and p[0] == parts[0][0] for p in parts):
+                  common_root = parts[0][0]
+
+              extracted = 0
+              for info in infos:
+                  raw = PurePosixPath(info.filename)
+                  if raw.is_absolute() or ".." in raw.parts:
+                      raise SystemExit(f"Unsafe ZIP path: {info.filename}")
+                  if not raw.parts:
+                      continue
+                  rel_parts = raw.parts[1:] if common_root else raw.parts
+                  if not rel_parts:
+                      continue
+                  lower = [p.lower() for p in rel_parts]
+                  if any(p in excluded_dirs for p in lower):
+                      continue
+                  if rel_parts[-1].lower() in excluded_files:
+                      print(f"Skipping environment file: {info.filename}")
+                      continue
+                  # Do not import Git metadata or common credential files.
+                  name = rel_parts[-1].lower()
+                  if name in {"id_rsa", "id_ed25519", "credentials.json", "service-account.json"}:
+                      print(f"Skipping sensitive file: {info.filename}")
+                      continue
+                  mode = (info.external_attr >> 16) & 0o170000
+                  if mode == 0o120000:
+                      print(f"Skipping symlink: {info.filename}")
+                      continue
+
+                  target = Path(*rel_parts)
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  with zf.open(info) as src, target.open("wb") as dst:
+                      shutil.copyfileobj(src, dst)
+                  extracted += 1
+
+          if extracted == 0:
+              raise SystemExit("No project files were extracted after exclusions.")
+          print(f"Extracted {extracted} files into repository root.")
+          PY
+
+      - name: Commit extracted project
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No extracted changes to commit."
+            exit 0
+          fi
+          git commit -m "Extract HyperGames Studio project archive"
+          git push
