@@ -3,8 +3,6 @@ name: Extract project archive
 on:
   workflow_dispatch:
   push:
-    paths:
-      - "hypergames-studio (1).zip"
 
 permissions:
   contents: write
@@ -28,7 +26,7 @@ jobs:
           python3 <<'PY'
           from pathlib import Path, PurePosixPath
           from zipfile import ZipFile
-          import os, shutil
+          import shutil
 
           archive = Path("hypergames-studio (1).zip")
           if not archive.is_file():
@@ -53,7 +51,6 @@ jobs:
               if total > max_total:
                   raise SystemExit(f"Uncompressed archive is too large: {total} bytes")
 
-              # If every file is under one common top-level directory, remove that wrapper.
               parts = [PurePosixPath(i.filename).parts for i in infos]
               common_root = None
               if all(len(p) > 1 and p[0] == parts[0][0] for p in parts):
@@ -75,7 +72,6 @@ jobs:
                   if rel_parts[-1].lower() in excluded_files:
                       print(f"Skipping environment file: {info.filename}")
                       continue
-                  # Do not import Git metadata or common credential files.
                   name = rel_parts[-1].lower()
                   if name in {"id_rsa", "id_ed25519", "credentials.json", "service-account.json"}:
                       print(f"Skipping sensitive file: {info.filename}")
