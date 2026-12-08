@@ -40,6 +40,7 @@ jobs:
           excluded_files = {".env", ".env.local", ".env.production"}
           max_total = 1024 * 1024 * 1024
           max_files = 20000
+          max_file_size = 90 * 1024 * 1024
 
           with ZipFile(archive) as zf:
               infos = [i for i in zf.infolist() if not i.is_dir()]
@@ -57,6 +58,7 @@ jobs:
                   common_root = parts[0][0]
 
               extracted = 0
+              skipped_large = 0
               for info in infos:
                   raw = PurePosixPath(info.filename)
                   if raw.is_absolute() or ".." in raw.parts:
@@ -69,12 +71,19 @@ jobs:
                   lower = [p.lower() for p in rel_parts]
                   if any(p in excluded_dirs for p in lower):
                       continue
+                  if len(lower) >= 2 and lower[0] == ".github" and lower[1] == "workflows":
+                      print(f"Keeping repository workflows unchanged: {info.filename}")
+                      continue
                   if rel_parts[-1].lower() in excluded_files:
                       print(f"Skipping environment file: {info.filename}")
                       continue
                   name = rel_parts[-1].lower()
                   if name in {"id_rsa", "id_ed25519", "credentials.json", "service-account.json"}:
                       print(f"Skipping sensitive file: {info.filename}")
+                      continue
+                  if info.file_size > max_file_size:
+                      print(f"Skipping file over GitHub's size limit: {info.filename} ({info.file_size} bytes)")
+                      skipped_large += 1
                       continue
                   mode = (info.external_attr >> 16) & 0o170000
                   if mode == 0o120000:
@@ -89,18 +98,21 @@ jobs:
 
           if extracted == 0:
               raise SystemExit("No project files were extracted after exclusions.")
-          print(f"Extracted {extracted} files into repository root.")
+          print(f"Extracted {extracted} files; skipped {skipped_large} oversized files.")
           PY
 
       - name: Commit extracted project
         shell: bash
         run: |
+          set -euxo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git status --short
           git add -A
+          git diff --cached --stat
           if git diff --cached --quiet; then
             echo "No extracted changes to commit."
             exit 0
           fi
           git commit -m "Extract HyperGames Studio project archive"
-          git push
+          git push origin "HEAD:main"
