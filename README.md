@@ -1,44 +1,20 @@
-# HyperGames Studio
+<div align="center">
+<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
+</div>
 
-HyperGames Studio is a workspace for creating and managing game projects.
+# Run and deploy your AI Studio app
 
-## Requirements
+This contains everything you need to run your app locally.
 
-- Node.js
-- npm
+View your app in AI Studio: https://ai.studio/apps/b45cc671-c655-4477-aabc-1f572110192f
 
-## Run locally
+## Run Locally
+
+**Prerequisites:**  Node.js
+
 
 1. Install dependencies:
-
-   ```bash
-   npm install
-   ```
-
-2. Configure the environment variables required by your setup.
-
-3. Start the development server:
-
-   ```bash
-   npm run dev
-   ```
-
-## Available scripts
-
-| Command | Description |
-| --- | --- |
-| `npm run dev` | Start the development server |
-| `npm run build` | Build the application and server |
-| `npm start` | Run the built server |
-| `npm run preview` | Preview the production frontend build |
-| `npm run lint` | Check TypeScript types |
-| `npm run clean` | Remove generated build files |
-
-## Repository structure
-
-- `src/` — application source code
-- `public/` — static assets
-- `backend/` — backend components
-- `server/` — server-side modules
-
-See [README-TERMUX.md](README-TERMUX.md) for Android/Termux setup instructions.
+   `npm install`
+2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
+3. Run the app:
+   `npm run dev`
